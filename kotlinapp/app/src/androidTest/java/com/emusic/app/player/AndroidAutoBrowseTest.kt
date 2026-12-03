@@ -114,6 +114,20 @@ class AndroidAutoBrowseTest {
         assertThat(count).isEqualTo(1)
         assertThat(hasNext).isFalse()
         assertThat(nextAvailable).isTrue()
+
+        // Sin retroceder/avanzar 10 s: si se anuncian, Android Auto en el coche pone
+        // ⏪10 ⏩10 en lugar de ⏮ ⏭.
+        var seekBack = true
+        var seekForward = true
+        var previous = false
+        instr.runOnMainSync {
+            seekBack = browser.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_BACK)
+            seekForward = browser.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_FORWARD)
+            previous = browser.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
+        }
+        assertThat(seekBack).isFalse()
+        assertThat(seekForward).isFalse()
+        assertThat(previous).isTrue()
         instr.runOnMainSync { browser.clearMediaItems() }
     }
 

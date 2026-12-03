@@ -559,10 +559,20 @@ class MusicService : MediaLibraryService() {
     private inner class AlwaysSkippablePlayer(player: Player) : ForwardingPlayer(player) {
         override fun getAvailableCommands(): Player.Commands = withNext(super.getAvailableCommands())
 
+        /**
+         * Comandos que ve la sesión: siempre anterior/siguiente y NUNCA retroceder o
+         * avanzar 10 s. ExoPlayer anuncia COMMAND_SEEK_BACK/FORWARD, que Media3 publica
+         * como ACTION_REWIND/FAST_FORWARD, y en el coche Android Auto los prefería y
+         * ponía ⏪10 ⏩10 en vez de ⏮ ⏭.
+         */
         private fun withNext(commands: Player.Commands): Player.Commands =
             commands.buildUpon()
                 .add(Player.COMMAND_SEEK_TO_NEXT)
                 .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .remove(Player.COMMAND_SEEK_BACK)
+                .remove(Player.COMMAND_SEEK_FORWARD)
                 .build()
 
         // ForwardingPlayer reenvía onAvailableCommandsChanged con los comandos del
@@ -584,9 +594,7 @@ class MusicService : MediaLibraryService() {
         }
 
         override fun isCommandAvailable(command: Int): Boolean =
-            command == Player.COMMAND_SEEK_TO_NEXT ||
-                command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
-                super.isCommandAvailable(command)
+            withNext(super.getAvailableCommands()).contains(command)
 
         override fun seekToNext() {
             if (hasNextMediaItem()) super.seekToNext() else skipPastEndOfQueue()

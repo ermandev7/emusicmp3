@@ -306,10 +306,9 @@ class AndroidAutoBrowseTest {
         instr.runOnMainSync { browser.release() }
 
         // Se mata el servicio (como cuando Android lo libera) y se vuelve a conectar.
-        instr.runOnMainSync { }
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("am force-stop com.emusic.app").close()
-        Thread.sleep(2_000)
+        // (force-stop mataría también este proceso de test: se para solo el servicio).
+        context.stopService(android.content.Intent(context, MusicService::class.java))
+        Thread.sleep(3_000)
 
         val token = SessionToken(context, ComponentName(context, MusicService::class.java))
         val ref = AtomicReference<com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>>()

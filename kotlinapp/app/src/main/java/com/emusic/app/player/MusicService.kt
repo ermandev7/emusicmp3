@@ -158,8 +158,8 @@ class MusicService : MediaLibraryService() {
         const val SCHEME = "emusic"
 
         /** "Para ti": nº de más escuchadas al frente y tamaño total de la lista. */
-        private const val PARA_TI_MOST_PLAYED = 15
-        private const val PARA_TI_TOTAL = 30
+        private const val PARA_TI_MOST_PLAYED = 30
+        private const val PARA_TI_TOTAL = 40
 
         /** Resultados máximos que se muestran en una búsqueda de Android Auto. */
         private const val SEARCH_RESULTS_LIMIT = 20

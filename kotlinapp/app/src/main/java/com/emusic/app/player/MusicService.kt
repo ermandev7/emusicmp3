@@ -19,6 +19,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
@@ -346,6 +347,15 @@ class MusicService : MediaLibraryService() {
 
         mediaSession = MediaLibrarySession.Builder(this, AlwaysSkippablePlayer(player), LibrarySessionCallback())
             .setSessionActivity(activityIntent)
+            // Pide a Android Auto (y a la notificación) que reserve siempre los huecos
+            // de anterior/siguiente. Sin estas marcas, en el coche ponía ⏪10 ⏩10 en esos
+            // huecos aunque la sesión anunciara siguiente/anterior.
+            .setSessionExtras(
+                Bundle().apply {
+                    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, true)
+                    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, true)
+                }
+            )
             .build()
 
         // Precarga "Para ti" (más escuchadas) para que Android Auto la muestre al

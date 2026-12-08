@@ -228,5 +228,55 @@ class AndroidAutoBrowseTest {
         assertThat(bytes.size).isGreaterThan(1000)
     }
 
+    @Test
+    fun sesionDelSistema_reservaAnteriorSiguienteYSinRetrocederAvanzar() {
+        // Lo que lee Android Auto: la sesión del sistema (android.media.session), no
+        // la API de Media3. Con una canción en la cola, como en el coche.
+        val item = androidx.media3.common.MediaItem.Builder().setMediaId("dQw4w9WgXcQ").build()
+        instr.runOnMainSync { browser.setMediaItems(listOf(item)) }
+
+        val connected = java.util.concurrent.CountDownLatch(1)
+        lateinit var legacy: android.media.browse.MediaBrowser
+        instr.runOnMainSync {
+            legacy = android.media.browse.MediaBrowser(
+                context, ComponentName(context, MusicService::class.java),
+                object : android.media.browse.MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() = connected.countDown()
+                }, null
+            )
+            legacy.connect()
+        }
+        assertThat(connected.await(20, TimeUnit.SECONDS)).isTrue()
+
+        var extras: android.os.Bundle? = null
+        var psExtras: android.os.Bundle? = null
+        var actions = 0L
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            instr.runOnMainSync {
+                val c = android.media.session.MediaController(context, legacy.sessionToken)
+                extras = c.extras
+                psExtras = c.playbackState?.extras
+                actions = c.playbackState?.actions ?: 0L
+            }
+            if (actions != 0L) break
+            Thread.sleep(300)
+        }
+        instr.runOnMainSync { legacy.disconnect(); browser.clearMediaItems() }
+
+        // Android Auto lee las marcas de reserva en los extras de la sesión O en los del
+        // PlaybackState; basta con que estén en uno de los dos.
+        fun marca(k: String) = extras?.getBoolean(k) == true || psExtras?.getBoolean(k) == true
+        android.util.Log.d("AutoTest", "extras=$extras psExtras=$psExtras actions=$actions")
+        assertThat(marca("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_PREVIOUS")).isTrue()
+        assertThat(marca("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_NEXT")).isTrue()
+        val ps = android.media.session.PlaybackState::class.java
+        assertThat(actions and android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT).isNotEqualTo(0L)
+        assertThat(actions and android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS).isNotEqualTo(0L)
+        assertThat(actions and android.media.session.PlaybackState.ACTION_REWIND).isEqualTo(0L)
+        assertThat(actions and android.media.session.PlaybackState.ACTION_FAST_FORWARD).isEqualTo(0L)
+        assertThat(ps).isNotNull()
+    }
+
     private companion object { const val TEST_USER = "erman" }
 }

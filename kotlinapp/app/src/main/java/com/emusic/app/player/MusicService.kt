@@ -76,6 +76,7 @@ class MusicService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaLibrarySession
     private lateinit var diag: AutoDiagLog
+    private lateinit var lastQueue: LastQueueStore
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Saltos automáticos consecutivos tras error; se resetea al reproducir bien. */
@@ -190,6 +191,7 @@ class MusicService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         diag = AutoDiagLog(this)
+        lastQueue = LastQueueStore(this)
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android) eMusic/1.0")
@@ -283,9 +285,11 @@ class MusicService : MediaLibraryService() {
                 // Pista nueva: el reintento vuelve a estar disponible.
                 currentItemRetried = false
                 maybeExtendRadio()
+                saveLastQueue()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) saveLastQueue() // guarda también la posición al pausar
                 if (isPlaying) {
                     startedItemId = player.currentMediaItem?.mediaId
                     // Hay un skip pendiente: se confirma si esta canción suena un rato
@@ -361,9 +365,33 @@ class MusicService : MediaLibraryService() {
         // Precarga "Para ti" (más escuchadas) para que Android Auto la muestre al
         // instante en vez del skeleton: getHistory tarda 5-7s y Auto puede caducar
         // antes de recibir datos. Al tener la caché lista, onGetChildren responde ya.
+        restoreLastQueue()
         cachedRecommendations = loadParaTiFromDisk()
         diag.log("Servicio creado. Para ti en disco: ${cachedRecommendations.size}")
         refreshMostPlayedCache()
+    }
+
+    private fun saveLastQueue() {
+        if (player.mediaItemCount == 0) return
+        lastQueue.save(
+            (0 until player.mediaItemCount).map { player.getMediaItemAt(it) },
+            player.currentMediaItemIndex,
+            player.currentPosition
+        )
+    }
+
+    /**
+     * Carga la última cola en el player SIN reproducir ni preparar (no gasta red ni
+     * suena nada): la sesión ya tiene canción actual y Android Auto muestra la pantalla
+     * de reproducción con portada y ⏮ ⏯ ⏭, como cualquier reproductor. Al pulsar play
+     * Media3 prepara el player y empieza.
+     */
+    private fun restoreLastQueue() {
+        if (player.mediaItemCount > 0) return
+        val saved = lastQueue.load() ?: return
+        player.setMediaItems(saved.items, saved.index, saved.positionMs)
+        player.playWhenReady = false
+        diag.log("Cola anterior restaurada: ${saved.items.size} canciones, actual '${saved.items[saved.index].mediaMetadata.title}'")
     }
 
     /**

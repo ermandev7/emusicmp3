@@ -290,5 +290,52 @@ class AndroidAutoBrowseTest {
         assertThat(ps).isNotNull()
     }
 
+    @Test
+    fun alConectar_recuerdaLaUltimaCancionYMuestraSusBotones() {
+        // Como un reproductor normal: al conectar Android Auto, lo último que sonaba ya
+        // está cargado (portada/título) y con ⏮ ⏭, sin que el usuario haya abierto la app.
+        val item = androidx.media3.common.MediaItem.Builder()
+            .setMediaId("dQw4w9WgXcQ")
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle("Cancion de prueba").setArtist("Artista de prueba").build()
+            )
+            .build()
+        instr.runOnMainSync { browser.setMediaItems(listOf(item)) }
+        Thread.sleep(1_500) // el servicio guarda la cola al cambiar de pista
+        instr.runOnMainSync { browser.release() }
+
+        // Se mata el servicio (como cuando Android lo libera) y se vuelve a conectar.
+        instr.runOnMainSync { }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("am force-stop com.emusic.app").close()
+        Thread.sleep(2_000)
+
+        val token = SessionToken(context, ComponentName(context, MusicService::class.java))
+        val ref = AtomicReference<com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>>()
+        instr.runOnMainSync { ref.set(androidx.media3.session.MediaController.Builder(context, token).buildAsync()) }
+        val c = ref.get().get(20, TimeUnit.SECONDS)
+        var title = ""
+        var count = 0
+        var next = false
+        var back = true
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            instr.runOnMainSync {
+                count = c.mediaItemCount
+                title = c.mediaMetadata.title?.toString().orEmpty()
+                next = c.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
+                back = c.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_BACK)
+            }
+            if (count > 0) break
+            Thread.sleep(300)
+        }
+        instr.runOnMainSync { c.release() }
+        assertThat(count).isGreaterThan(0)
+        assertThat(title).isEqualTo("Cancion de prueba")
+        assertThat(next).isTrue()
+        assertThat(back).isFalse()
+    }
+
     private companion object { const val TEST_USER = "erman" }
 }

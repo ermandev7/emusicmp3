@@ -218,6 +218,18 @@ class AndroidAutoBrowseTest {
             assertThat(it.isPlayable).isTrue()
             assertThat(it.description.title?.toString()).isNotEmpty()
         }
+        // Android Auto pinta el artista con el SUBTÍTULO de la descripción: si falta,
+        // en la lista solo se ve el nombre de la canción.
+        // En "Para ti" el artista va también en el título (la tarjeta del inicio solo
+        // dibuja el título): "Canción · Artista".
+        children.forEach {
+            val artista = it.description.subtitle.toString()
+            assertThat(it.description.title.toString()).contains(artista)
+        }
+        android.util.Log.d("AutoTest", "Para ti: " + children.take(5).joinToString { "'${it.description.title}' | '${it.description.subtitle}' | desc='${it.description.description}'" })
+        children.forEach {
+            assertThat(it.description.subtitle?.toString()).isNotEmpty()
+        }
 
         // Carátulas: Android Auto solo carga content:// (no https). Deben venir así y
         // poder abrirse (el provider descarga y cachea la imagen).

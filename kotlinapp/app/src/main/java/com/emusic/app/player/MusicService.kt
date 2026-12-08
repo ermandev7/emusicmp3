@@ -805,7 +805,9 @@ class MusicService : MediaLibraryService() {
             return Futures.transform(all, { result ->
                 val items = result.value
                 val out = if (result.resultCode != LibraryResult.RESULT_SUCCESS || items == null) result
-                else LibraryResult.ofItemList(paged(items, page, pageSize), result.params)
+                else LibraryResult.ofItemList(
+                    paged(withArtistInTitle(parentId, items), page, pageSize), result.params
+                )
                 diag.log("getChildren '$parentId' de ${browser.packageName} page=$page size=$pageSize: " +
                     "code=${out.resultCode} items=${out.value?.size} total=${items?.size} " +
                     "en ${SystemClock.elapsedRealtime() - start} ms")
@@ -829,6 +831,26 @@ class MusicService : MediaLibraryService() {
                 if (item != null) LibraryResult.ofItem(item, null)
                 else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
             )
+        }
+
+        /**
+         * La tarjeta "Para ti" del inicio de Android Auto dibuja solo el título (no el
+         * subtítulo), así que ahí no se veía el artista. En "Para ti" se pone el artista
+         * en el título: "Canción · Artista". Solo en esa lista y solo en lo que se ve; al
+         * reproducir se usan las canciones originales (cachedRecommendations), con título
+         * limpio.
+         */
+        private fun withArtistInTitle(parentId: String, items: List<MediaItem>): List<MediaItem> {
+            if (parentId != RECOMMENDED_ID && parentId != SUGGESTED_ID) return items
+            return items.map { item ->
+                val md = item.mediaMetadata
+                val title = md.title?.toString().orEmpty()
+                val artist = md.artist?.toString().orEmpty()
+                if (artist.isEmpty() || title.isEmpty() || title.contains(artist, ignoreCase = true)) item
+                else item.buildUpon()
+                    .setMediaMetadata(md.buildUpon().setTitle("$title · $artist").build())
+                    .build()
+            }
         }
 
         private fun <T> paged(items: List<T>, page: Int, pageSize: Int): ImmutableList<T> {

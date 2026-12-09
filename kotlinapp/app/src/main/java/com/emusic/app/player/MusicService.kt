@@ -100,6 +100,7 @@ class MusicService : MediaLibraryService() {
      * Se resetea al cambiar de pista o al reproducir bien.
      */
     private var currentItemRetried = false
+    private var currentItemServerTried = false
 
     /**
      * Detección de skips (el usuario pasa a la siguiente en los primeros
@@ -270,11 +271,25 @@ class MusicService : MediaLibraryService() {
                 // Reintento transitorio: una vez por pista, sin saltar ni contar skip.
                 if (!currentItemRetried) {
                     currentItemRetried = true
+                    // La URL guardada pudo dar el error (403): se pide una nueva.
+                    cur?.mediaId?.let { streamResolver.forget(it) }
                     Log.w(TAG, "PlayerError code=${error.errorCodeName}; reintento misma pista")
                     // Espera 3 s: si el servidor acaba de topar con el límite de YouTube,
                     // reintentar al instante falla igual y gasta el único reintento.
                     serviceScope.launch {
                         delay(3_000)
+                        player.prepare()
+                        player.play()
+                    }
+                    return
+                }
+                if (!currentItemServerTried) {
+                    // La URL nueva del móvil también falló: último intento con la Pi.
+                    currentItemServerTried = true
+                    cur?.mediaId?.let { streamResolver.preferServer(it) }
+                    diag.log("Segundo reintento de '${cur?.mediaMetadata?.title}' pidiendo la URL a la Pi")
+                    serviceScope.launch {
+                        delay(1_000)
                         player.prepare()
                         player.play()
                     }
@@ -296,6 +311,7 @@ class MusicService : MediaLibraryService() {
                 if (playbackState == Player.STATE_READY) {
                     autoSkipCount = 0
                     currentItemRetried = false
+                    currentItemServerTried = false
                 }
             }
 
@@ -305,6 +321,7 @@ class MusicService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Pista nueva: el reintento vuelve a estar disponible.
                 currentItemRetried = false
+                currentItemServerTried = false
                 maybeExtendRadio()
                 saveLastQueue()
             }

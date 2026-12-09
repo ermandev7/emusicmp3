@@ -65,4 +65,28 @@ class StreamUrlResolverTest {
         assertThat(r.resolve("")).isNull()
         assertThat(phoneCalls + serverCalls).isEqualTo(0)
     }
+
+    @Test fun forgetObligaAPedirUnaUrlNueva() = runBlocking {
+        var n = 0
+        val r = resolver({ "phone${++n}" }, { "pi" })
+        assertThat(r.resolve("a")).isEqualTo("phone1")
+        assertThat(r.resolve("a")).isEqualTo("phone1")
+        r.forget("a")
+        assertThat(r.resolve("a")).isEqualTo("phone2")
+    }
+
+    @Test fun preferServerPreguntaPrimeroALaPiUnaSolaVez() = runBlocking {
+        val r = resolver({ "phone:$it" }, { "pi:$it" })
+        assertThat(r.resolve("a")).isEqualTo("phone:a")
+        r.preferServer("a")
+        assertThat(r.resolve("a")).isEqualTo("pi:a")
+        r.forget("a")
+        assertThat(r.resolve("a")).isEqualTo("phone:a")
+    }
+
+    @Test fun preferServerSiLaPiFallaVuelveAlMovil() = runBlocking {
+        val r = resolver({ "phone:$it" }, { null })
+        r.preferServer("a")
+        assertThat(r.resolve("a")).isEqualTo("phone:a")
+    }
 }

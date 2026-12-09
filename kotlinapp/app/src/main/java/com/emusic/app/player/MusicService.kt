@@ -1141,7 +1141,7 @@ class MusicService : MediaLibraryService() {
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(title)
+                    .setTitle(TitleCleaner.clean(title, displayArtist))
                     .setArtist(displayArtist)
                     // content:// (ArtworkProvider): Android Auto no carga https. Carátula de
                     // YouTube por videoId (muchas miniaturas guardadas son enlaces del proxy

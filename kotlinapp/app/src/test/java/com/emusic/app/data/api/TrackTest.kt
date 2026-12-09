@@ -70,8 +70,8 @@ class TrackTest {
 
     @Test
     fun `hqThumbnail usa videoId cuando no hay thumbnail`() {
-        val t = Track(url = "/watch?v=ID123")
-        assertThat(t.hqThumbnail).contains("ID123")
+        val t = Track(url = "/watch?v=dQw4w9WgXcQ")
+        assertThat(t.hqThumbnail).contains("dQw4w9WgXcQ")
         assertThat(t.hqThumbnail).contains("maxresdefault")
     }
 }

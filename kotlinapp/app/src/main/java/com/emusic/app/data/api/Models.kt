@@ -22,6 +22,10 @@ data class Track(
     val displayThumbnail: String
         get() = thumbnail ?: thumbnailUrl ?: ""
 
+    /** Título sin el ruido de YouTube ("(Official Video)", "│ Video Clip Oficial"...). */
+    val displayTitle: String
+        get() = com.emusic.app.player.TitleCleaner.clean(title, displayArtist)
+
     val videoId: String
         get() {
             if (!videoIdFromJson.isNullOrEmpty()) return videoIdFromJson

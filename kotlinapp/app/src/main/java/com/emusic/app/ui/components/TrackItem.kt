@@ -44,7 +44,7 @@ fun TrackItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = track.title,
+                text = track.displayTitle,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (isPlaying) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface,

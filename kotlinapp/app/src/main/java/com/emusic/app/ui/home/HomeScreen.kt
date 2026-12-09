@@ -330,7 +330,7 @@ private fun MostPlayedCard(track: Track, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop
             )
             Text(
-                text = track.title,
+                text = track.displayTitle,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

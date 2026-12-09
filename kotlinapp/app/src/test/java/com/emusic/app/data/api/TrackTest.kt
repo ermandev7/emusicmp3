@@ -74,4 +74,11 @@ class TrackTest {
         assertThat(t.hqThumbnail).contains("dQw4w9WgXcQ")
         assertThat(t.hqThumbnail).contains("maxresdefault")
     }
+
+    @Test
+    fun `displayTitle quita el ruido y no toca el titulo original`() {
+        val t = Track(title = "Yenddi - Soldado Engañado (Video Oficial)", uploaderName = "Yenddi")
+        assertThat(t.displayTitle).isEqualTo("Soldado Engañado")
+        assertThat(t.title).isEqualTo("Yenddi - Soldado Engañado (Video Oficial)")
+    }
 }

@@ -112,7 +112,7 @@ fun QueueScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                track.title,
+                                track.displayTitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isCurrent) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurface,

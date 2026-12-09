@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -107,9 +108,10 @@ fun LibraryScreen(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                LibraryTabChip(LibraryTab.MostPlayed, "Más escuchadas", Icons.Default.History, state.tab, viewModel::setTab)
                 LibraryTabChip(LibraryTab.Favorites, "Favoritos", Icons.Default.Favorite, state.tab, viewModel::setTab)
-                LibraryTabChip(LibraryTab.History, "Historial", Icons.Default.History, state.tab, viewModel::setTab)
-                LibraryTabChip(LibraryTab.Downloads, "Descargas", Icons.Default.Download, state.tab, viewModel::setTab)
+                LibraryTabChip(LibraryTab.ForYou, "Para ti", Icons.Default.AutoAwesome, state.tab, viewModel::setTab)
+                LibraryTabChip(LibraryTab.Downloads, "Descargados", Icons.Default.Download, state.tab, viewModel::setTab)
                 LibraryTabChip(LibraryTab.Playlists, "Playlists", Icons.Default.QueueMusic, state.tab, viewModel::setTab)
             }
             Spacer(Modifier.height(10.dp))
@@ -128,13 +130,23 @@ fun LibraryScreen(
                             onTrackClick()
                         }
                     )
-                    LibraryTab.History -> TrackList(
-                        tracks = state.history,
+                    LibraryTab.MostPlayed -> TrackList(
+                        tracks = state.mostPlayed,
                         currentTrack = playerState.currentTrack,
                         isPlaying = playerState.isPlaying,
-                        emptyMessage = "El historial está vacío",
+                        emptyMessage = "Aún no hay canciones más escuchadas",
                         onTrackClick = { track ->
-                            playerViewModel.playTrack(track, state.history)
+                            playerViewModel.playTrack(track, state.mostPlayed)
+                            onTrackClick()
+                        }
+                    )
+                    LibraryTab.ForYou -> TrackList(
+                        tracks = state.forYou,
+                        currentTrack = playerState.currentTrack,
+                        isPlaying = playerState.isPlaying,
+                        emptyMessage = "Todavía no hay recomendaciones",
+                        onTrackClick = { track ->
+                            playerViewModel.playTrack(track, state.forYou)
                             onTrackClick()
                         }
                     )

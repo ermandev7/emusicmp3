@@ -94,6 +94,23 @@ class AndroidAutoBrowseTest {
     }
 
     @Test
+    fun raiz_tieneSoloMasEscuchadasFavoritosParaTiYDescargados() {
+        val children = onMain { browser.getChildren(MusicService.ROOT_ID, 0, 30, null) }
+        val items = children.value!!
+        assertThat(items.map { it.mediaMetadata.title.toString() })
+            .containsExactly("Más escuchadas", "Favoritos", "Para ti", "Descargados").inOrder()
+        assertThat(items.map { it.mediaId }).containsExactly(
+            MusicService.MOST_PLAYED_ID, MusicService.FAVORITES_ID,
+            MusicService.RECOMMENDED_ID, MusicService.DOWNLOADS_ID
+        ).inOrder()
+        // Todas se pueden abrir (Descargados puede estar vacía, pero no dar error).
+        items.forEach { folder ->
+            val res = onMain { browser.getChildren(folder.mediaId, 0, 100, null) }
+            assertThat(res.resultCode).isEqualTo(androidx.media3.session.LibraryResult.RESULT_SUCCESS)
+        }
+    }
+
+    @Test
     fun conUnaSolaCancion_siguienteSigueDisponible() {
         // Sin "siguiente" disponible, Android Auto cambia ⏮ ⏭ por ⏪10 ⏩10.
         val item = androidx.media3.common.MediaItem.Builder().setMediaId("dQw4w9WgXcQ").build()

@@ -64,6 +64,7 @@ import javax.inject.Inject
 class MusicService : MediaLibraryService() {
 
     @Inject lateinit var repository: MusicRepository
+    @Inject lateinit var downloadsRepository: com.emusic.app.data.download.DownloadsRepository
 
     /**
      * "Modo radio": se activa cuando la cola arrancó de una búsqueda (manual, por voz o
@@ -132,6 +133,8 @@ class MusicService : MediaLibraryService() {
     private var cachedRecommendations: List<Track> = emptyList()
     private var cachedFavorites: List<Track> = emptyList()
     private var cachedHistory: List<Track> = emptyList()
+    private var cachedMostPlayed: List<Track> = emptyList()
+    private var cachedDownloads: List<com.emusic.app.data.download.DownloadedTrack> = emptyList()
 
     /**
      * Última búsqueda por voz/texto desde Android Auto (`onSearch`). Se guarda para
@@ -155,10 +158,12 @@ class MusicService : MediaLibraryService() {
         const val RECOMMENDED_ID = "RECOMMENDED"
         const val FAVORITES_ID = "FAVORITES"
         const val HISTORY_ID = "HISTORY"
+        const val MOST_PLAYED_ID = "MOST_PLAYED"
+        const val DOWNLOADS_ID = "DOWNLOADS"
         const val SCHEME = "emusic"
 
         /** "Para ti": nº de más escuchadas al frente y tamaño total de la lista. */
-        private const val PARA_TI_MOST_PLAYED = 30
+        private const val PARA_TI_MOST_PLAYED = 40
         private const val PARA_TI_TOTAL = 40
 
         /** Resultados máximos que se muestran en una búsqueda de Android Auto. */
@@ -422,12 +427,13 @@ class MusicService : MediaLibraryService() {
             val start = SystemClock.elapsedRealtime()
             try {
                 val mostPlayed = repository.getMostPlayed(PARA_TI_MOST_PLAYED)
+                if (mostPlayed.isNotEmpty()) cachedMostPlayed = mostPlayed
                 val recommended = repository.getRecommendations(PARA_TI_TOTAL)
-                val combined = (mostPlayed + recommended)
-                    .distinctBy { it.videoId }
-                    .take(PARA_TI_TOTAL)
-                diag.log("Refresco Para ti: ${mostPlayed.size} más escuchadas + ${recommended.size} recomendadas " +
-                    "-> ${combined.size} en ${SystemClock.elapsedRealtime() - start} ms")
+                // "Para ti" = solo las recomendadas del algoritmo; las más escuchadas
+                // tienen su propia sección.
+                val combined = recommended.distinctBy { it.videoId }.take(PARA_TI_TOTAL)
+                diag.log("Refresco: ${mostPlayed.size} más escuchadas, ${recommended.size} recomendadas " +
+                    "-> Para ti ${combined.size} en ${SystemClock.elapsedRealtime() - start} ms")
                 if (combined.isNotEmpty()) {
                     val changed = combined != cachedRecommendations
                     cachedRecommendations = combined
@@ -441,6 +447,7 @@ class MusicService : MediaLibraryService() {
                         withContext(Dispatchers.Main) {
                             mediaSession.notifyChildrenChanged(RECOMMENDED_ID, combined.size, null)
                             mediaSession.notifyChildrenChanged(SUGGESTED_ID, combined.size, null)
+                            mediaSession.notifyChildrenChanged(MOST_PLAYED_ID, cachedMostPlayed.size, null)
                             // Auto solo se suscribe a la raíz: avisar también ahí.
                             mediaSession.notifyChildrenChanged(ROOT_ID, 4, null)
                         }
@@ -765,7 +772,15 @@ class MusicService : MediaLibraryService() {
                     }
                 }
                 if (firstId != null) {
-                    val section = sequenceOf(cachedRecommendations, cachedFavorites, cachedHistory)
+                    val di = cachedDownloads.indexOfFirst { it.uri == firstId }
+                    if (di >= 0) {
+                        // Descargadas: se reproducen desde el archivo local, sin red ni radio.
+                        stopRadio()
+                        return Futures.immediateFuture(cachedDownloads.drop(di).map { it.toMediaItem() })
+                    }
+                }
+                if (firstId != null) {
+                    val section = sequenceOf(cachedRecommendations, cachedMostPlayed, cachedFavorites, cachedHistory)
                         .firstOrNull { list -> list.any { it.videoId == firstId } }
                     if (section != null) {
                         stopRadio()
@@ -883,9 +898,10 @@ class MusicService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val track = sequenceOf(cachedRecommendations, cachedFavorites, cachedHistory, cachedSearch)
+            val track = sequenceOf(cachedRecommendations, cachedMostPlayed, cachedFavorites, cachedHistory, cachedSearch)
                 .flatten().firstOrNull { it.videoId == mediaId }
             val item = track?.toMediaItem(placeholderUri(track.videoId))
+                ?: cachedDownloads.firstOrNull { it.uri == mediaId }?.toMediaItem()
                 ?: (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.firstOrNull { it.mediaId == mediaId }
             diag.log("getItem '$mediaId' de ${browser.packageName}: ${if (item != null) "encontrado" else "NO encontrado"}")
             return Futures.immediateFuture(
@@ -928,10 +944,10 @@ class MusicService : MediaLibraryService() {
             return when (parentId) {
                 ROOT_ID -> {
                     val children = ImmutableList.of(
-                        buildBrowsableItem(RECOMMENDED_ID, "Para ti", MediaMetadata.MEDIA_TYPE_PLAYLIST),
+                        buildBrowsableItem(MOST_PLAYED_ID, "Más escuchadas", MediaMetadata.MEDIA_TYPE_PLAYLIST),
                         buildBrowsableItem(FAVORITES_ID, "Favoritos", MediaMetadata.MEDIA_TYPE_PLAYLIST),
-                        buildBrowsableItem(HISTORY_ID, "Historial", MediaMetadata.MEDIA_TYPE_PLAYLIST),
-                        buildBrowsableItem(QUEUE_ID, "Cola actual", MediaMetadata.MEDIA_TYPE_PLAYLIST)
+                        buildBrowsableItem(RECOMMENDED_ID, "Para ti", MediaMetadata.MEDIA_TYPE_PLAYLIST),
+                        buildBrowsableItem(DOWNLOADS_ID, "Descargados", MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     )
                     Futures.immediateFuture(LibraryResult.ofItemList(children, params))
                 }
@@ -959,9 +975,34 @@ class MusicService : MediaLibraryService() {
                         // caché combinada (más escuchadas + recomendadas) para la próxima.
                         refreshMostPlayedCache()
                         loadSection(params, "Para ti") {
-                            repository.getMostPlayed(PARA_TI_TOTAL).also { cachedRecommendations = it }
+                            repository.getRecommendations(PARA_TI_TOTAL).also { cachedRecommendations = it }
                         }
                     }
+                }
+                MOST_PLAYED_ID -> {
+                    val cached = cachedMostPlayed
+                    if (cached.isNotEmpty()) {
+                        refreshMostPlayedCache()
+                        Futures.immediateFuture(LibraryResult.ofItemList(
+                            ImmutableList.copyOf(cached.map { it.toMediaItem(placeholderUri(it.videoId)) }), params))
+                    } else loadSection(params, "Más escuchadas") {
+                        repository.getMostPlayed(PARA_TI_MOST_PLAYED).also { cachedMostPlayed = it }
+                    }
+                }
+                DOWNLOADS_ID -> {
+                    val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+                    serviceScope.launch(Dispatchers.IO) {
+                        try {
+                            val list = downloadsRepository.getDownloads()
+                            cachedDownloads = list
+                            diag.log("Carga 'Descargados': ${list.size} items")
+                            future.set(LibraryResult.ofItemList(ImmutableList.copyOf(list.map { it.toMediaItem() }), params))
+                        } catch (e: Exception) {
+                            diag.log("Carga 'Descargados' FALLÓ: ${e.javaClass.simpleName}: ${e.message}")
+                            future.set(LibraryResult.ofItemList(ImmutableList.of(), params))
+                        }
+                    }
+                    future
                 }
                 FAVORITES_ID -> loadSection(params, "Favoritos") {
                     repository.getFavorites().also { cachedFavorites = it }
@@ -1056,6 +1097,23 @@ class MusicService : MediaLibraryService() {
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .setMediaType(mediaType)
+                    .build()
+            )
+            .build()
+
+    /** Descarga local: se reproduce desde su content:// (funciona sin Internet). */
+    private fun com.emusic.app.data.download.DownloadedTrack.toMediaItem(): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(uri)
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setArtworkUri(if (thumbnailUrl.startsWith("http")) ArtworkProvider.contentUri(thumbnailUrl) else null)
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                     .build()
             )
             .build()

@@ -22,12 +22,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class LibraryTab { Favorites, History, Downloads, Playlists }
+enum class LibraryTab { MostPlayed, Favorites, ForYou, Downloads, Playlists }
 
 data class LibraryUiState(
-    val tab: LibraryTab = LibraryTab.Favorites,
+    val tab: LibraryTab = LibraryTab.MostPlayed,
     val favorites: List<Track> = emptyList(),
-    val history: List<Track> = emptyList(),
+    val mostPlayed: List<Track> = emptyList(),
+    val forYou: List<Track> = emptyList(),
     val downloads: List<DownloadedTrack> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val topGenres: List<GenreStat> = emptyList(),
@@ -76,7 +77,8 @@ class LibraryViewModel @Inject constructor(
     fun refreshCurrentTab(tab: LibraryTab = _state.value.tab) {
         when (tab) {
             LibraryTab.Favorites -> refreshFavorites()
-            LibraryTab.History -> refreshHistory()
+            LibraryTab.MostPlayed -> refreshMostPlayed()
+            LibraryTab.ForYou -> refreshForYou()
             LibraryTab.Downloads -> refreshDownloads()
             LibraryTab.Playlists -> Unit
         }
@@ -88,9 +90,15 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun refreshHistory() {
+    fun refreshMostPlayed() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(history = repository.getHistory())
+            _state.value = _state.value.copy(mostPlayed = repository.getMostPlayed(MOST_PLAYED_LIMIT))
+        }
+    }
+
+    fun refreshForYou() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(forYou = repository.getRecommendations(FOR_YOU_LIMIT))
         }
     }
 
@@ -126,13 +134,15 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true)
             val favs = repository.getFavorites()
-            val hist = repository.getHistory()
+            val most = repository.getMostPlayed(MOST_PLAYED_LIMIT)
+            val rec = repository.getRecommendations(FOR_YOU_LIMIT)
             val lists = repository.getPlaylists()
             val genres = repository.getTopGenres()
             val dls = downloadsRepository.getDownloads()
             _state.value = _state.value.copy(
                 favorites = favs,
-                history = hist,
+                mostPlayed = most,
+                forYou = rec,
                 playlists = lists,
                 topGenres = genres,
                 downloads = dls,
@@ -173,5 +183,10 @@ class LibraryViewModel @Inject constructor(
             val lists = repository.getPlaylists()
             _state.value = _state.value.copy(playlists = lists)
         }
+    }
+
+    private companion object {
+        const val MOST_PLAYED_LIMIT = 40
+        const val FOR_YOU_LIMIT = 40
     }
 }

@@ -183,6 +183,9 @@ class MusicService : MediaLibraryService() {
         /** Marca en RequestMetadata.extras: esta cola arranca "modo radio" (ver [LibrarySessionCallback]). */
         const val EXTRA_RADIO_SEED = "com.emusic.app.RADIO_SEED"
 
+        /** Solo para tests: salta el servidor y obliga a usar el respaldo del móvil. */
+        @Volatile internal var forceOnDeviceResolve = false
+
         /** URI placeholder que [ResolvingDataSource] convierte en la URL real. */
         fun placeholderUri(videoId: String): Uri =
             Uri.parse("$SCHEME://stream/$videoId")
@@ -506,7 +509,8 @@ class MusicService : MediaLibraryService() {
     /** Obtiene la mejor URL de audio para un videoId (o null si falla). */
     private suspend fun resolveStreamUrl(videoId: String): String? {
         if (videoId.isEmpty()) return null
-        val fromServer = runCatching { repository.getStream(videoId)?.bestAudioUrl() }.getOrNull()
+        val fromServer = if (forceOnDeviceResolve) null
+            else runCatching { repository.getStream(videoId)?.bestAudioUrl() }.getOrNull()
         if (!fromServer.isNullOrEmpty()) return fromServer
         // El servidor no pudo (típico: YouTube bloqueó la IP de la Pi). Se intenta con la
         // conexión del propio móvil.

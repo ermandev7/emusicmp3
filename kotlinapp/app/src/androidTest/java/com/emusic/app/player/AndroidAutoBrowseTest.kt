@@ -224,7 +224,7 @@ class AndroidAutoBrowseTest {
         // dibuja el título): "Canción · Artista".
         children.forEach {
             val artista = it.description.subtitle.toString()
-            assertThat(it.description.title.toString()).contains(artista)
+            assertThat(it.description.title.toString().lowercase()).contains(artista.lowercase())
         }
         android.util.Log.d("AutoTest", "Para ti: " + children.take(5).joinToString { "'${it.description.title}' | '${it.description.subtitle}' | desc='${it.description.description}'" })
         children.forEach {

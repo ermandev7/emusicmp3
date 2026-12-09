@@ -23,7 +23,11 @@ class MusicRepository @Inject constructor(
 ) {
 
     suspend fun search(query: String): List<Track> = withContext(Dispatchers.IO) {
-        network.search(query).map { it.toAppTrack() }
+        searchPhoneFirst(
+            phone = { OnDeviceSearch.search(query) },
+            server = { network.search(query).map { it.toAppTrack() } },
+            onFallback = { ok -> android.util.Log.w("MusicRepository", "Búsqueda '$query' sin resultados en el móvil; respaldo en la Pi: ${if (ok) "OK" else "vacío"}") }
+        )
     }
 
     suspend fun getStream(videoId: String): StreamInfo? = withContext(Dispatchers.IO) {

@@ -54,6 +54,9 @@ object OnDeviceStreamResolver {
 
     @Volatile private var started = false
 
+    /** Prepara la librería (una sola vez). También la usa la búsqueda en el móvil. */
+    fun ensureReady() = ensureStarted()
+
     @Synchronized
     private fun ensureStarted() {
         if (started) return

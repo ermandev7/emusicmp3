@@ -506,7 +506,15 @@ class MusicService : MediaLibraryService() {
     /** Obtiene la mejor URL de audio para un videoId (o null si falla). */
     private suspend fun resolveStreamUrl(videoId: String): String? {
         if (videoId.isEmpty()) return null
-        return repository.getStream(videoId)?.bestAudioUrl()
+        val fromServer = runCatching { repository.getStream(videoId)?.bestAudioUrl() }.getOrNull()
+        if (!fromServer.isNullOrEmpty()) return fromServer
+        // El servidor no pudo (típico: YouTube bloqueó la IP de la Pi). Se intenta con la
+        // conexión del propio móvil.
+        val start = SystemClock.elapsedRealtime()
+        val local = OnDeviceStreamResolver.resolve(videoId)
+        diag.log("Respaldo en el móvil para $videoId: ${if (local.isNullOrEmpty()) "FALLÓ" else "OK"} " +
+            "en ${SystemClock.elapsedRealtime() - start} ms")
+        return local
     }
 
     /**

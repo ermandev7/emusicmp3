@@ -28,6 +28,7 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true // NewPipeExtractor usa APIs de Java 11
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -75,6 +76,10 @@ dependencies {
     implementation(libs.car.app)
 
     implementation(libs.coroutines.android)
+
+    // Resolver el audio en el móvil cuando el servidor no puede (YouTube bloquea su IP).
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation(libs.datastore)
 
     testImplementation(libs.junit)

@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NewPipeExtractor (resolver el audio de YouTube en el propio móvil).
+        maven("https://jitpack.io")
     }
 }
 

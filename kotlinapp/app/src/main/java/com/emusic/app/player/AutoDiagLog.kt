@@ -31,5 +31,5 @@ class AutoDiagLog(context: Context) {
         }
     }
 
-    private companion object { const val MAX_LINES = 400 }
+    private companion object { const val MAX_LINES = 1500 }
 }

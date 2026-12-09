@@ -90,7 +90,7 @@ class MusicService : MediaLibraryService() {
      * la app). Con un tope fijo, tras N fallos seguidos paramos limpio y el usuario
      * puede reintentar.
      */
-    private val maxConsecutiveAutoSkips = 5
+    private val maxConsecutiveAutoSkips = 2
 
     /**
      * Si la pista actual ya se reintentó una vez tras un fallo. Un fallo de resolución
@@ -214,9 +214,11 @@ class MusicService : MediaLibraryService() {
                     runBlocking(Dispatchers.IO) { resolveStreamUrl(videoId) }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error resolviendo $videoId: ${e.message}")
+                    diag.log("Error resolviendo $videoId: ${e.message}")
                     null
                 }
                 if (realUrl.isNullOrEmpty()) {
+                    diag.log("Sin URL de audio para $videoId (servidor sin stream)")
                     throw IOException("No se pudo resolver stream para videoId=$videoId")
                 }
                 dataSpec.withUri(Uri.parse(realUrl))
@@ -243,11 +245,16 @@ class MusicService : MediaLibraryService() {
         // de la cola para no entrar en bucle si toda la red está caída.
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                val cur = player.currentMediaItem
+                diag.log("Error de reproducción ${error.errorCodeName} en '${cur?.mediaMetadata?.title}' " +
+                    "(${cur?.mediaId}): ${error.cause?.message ?: error.message}; " +
+                    "saltos seguidos=$autoSkipCount, reintentada=$currentItemRetried")
                 if (autoSkipCount >= maxConsecutiveAutoSkips) {
                     // Tope alcanzado: probablemente un corte de red/resolución. Paramos
                     // limpio en vez de arrasar la cola (y de que el modo radio la siga
                     // alimentando con pistas que también fallarán). El usuario reintenta.
                     Log.e(TAG, "PlayerError code=${error.errorCodeName}; $autoSkipCount saltos seguidos, me detengo")
+                    diag.log("Me detengo tras $autoSkipCount saltos seguidos")
                     player.pause()
                     autoSkipCount = 0
                     return
@@ -256,11 +263,17 @@ class MusicService : MediaLibraryService() {
                 if (!currentItemRetried) {
                     currentItemRetried = true
                     Log.w(TAG, "PlayerError code=${error.errorCodeName}; reintento misma pista")
-                    player.prepare()
-                    player.play()
+                    // Espera 3 s: si el servidor acaba de topar con el límite de YouTube,
+                    // reintentar al instante falla igual y gasta el único reintento.
+                    serviceScope.launch {
+                        delay(3_000)
+                        player.prepare()
+                        player.play()
+                    }
                     return
                 }
                 Log.e(TAG, "PlayerError code=${error.errorCodeName}; salto ${autoSkipCount + 1}/$maxConsecutiveAutoSkips")
+                diag.log("Salto automático ${autoSkipCount + 1}/$maxConsecutiveAutoSkips por error")
                 if (player.hasNextMediaItem()) {
                     autoSkipCount++
                     autoSkipping = true // no es un skip del usuario

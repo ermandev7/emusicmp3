@@ -183,8 +183,8 @@ class MusicService : MediaLibraryService() {
         /** Marca en RequestMetadata.extras: esta cola arranca "modo radio" (ver [LibrarySessionCallback]). */
         const val EXTRA_RADIO_SEED = "com.emusic.app.RADIO_SEED"
 
-        /** Solo para tests: salta el servidor y obliga a usar el respaldo del móvil. */
-        @Volatile internal var forceOnDeviceResolve = false
+        /** Solo para tests: salta el móvil y obliga a usar la Pi. */
+        @Volatile internal var forceServerResolve = false
 
         /** URI placeholder que [ResolvingDataSource] convierte en la URL real. */
         fun placeholderUri(videoId: String): Uri =
@@ -506,20 +506,28 @@ class MusicService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    /** Obtiene la mejor URL de audio para un videoId (o null si falla). */
-    private suspend fun resolveStreamUrl(videoId: String): String? {
-        if (videoId.isEmpty()) return null
-        val fromServer = if (forceOnDeviceResolve) null
-            else runCatching { repository.getStream(videoId)?.bestAudioUrl() }.getOrNull()
-        if (!fromServer.isNullOrEmpty()) return fromServer
-        // El servidor no pudo (típico: YouTube bloqueó la IP de la Pi). Se intenta con la
-        // conexión del propio móvil.
-        val start = SystemClock.elapsedRealtime()
-        val local = OnDeviceStreamResolver.resolve(videoId)
-        diag.log("Respaldo en el móvil para $videoId: ${if (local.isNullOrEmpty()) "FALLÓ" else "OK"} " +
-            "en ${SystemClock.elapsedRealtime() - start} ms")
-        return local
+    /**
+     * Obtiene la mejor URL de audio para un videoId (o null si falla). Primero con la IP
+     * del propio móvil (más rápido y la Pi no se expone a YouTube); si falla, la Pi.
+     */
+    private val streamResolver by lazy {
+        StreamUrlResolver(
+            primary = { id ->
+                if (forceServerResolve) null
+                else {
+                    val start = SystemClock.elapsedRealtime()
+                    val url = OnDeviceStreamResolver.resolve(id)
+                    diag.log("Móvil para $id: ${if (url.isNullOrEmpty()) "FALLÓ" else "OK"} " +
+                        "en ${SystemClock.elapsedRealtime() - start} ms")
+                    url
+                }
+            },
+            secondary = { id -> repository.getStream(id)?.bestAudioUrl() },
+            onFallback = { id, ok -> diag.log("Respaldo en la Pi para $id: ${if (ok) "OK" else "FALLÓ"}") },
+        )
     }
+
+    private suspend fun resolveStreamUrl(videoId: String): String? = streamResolver.resolve(videoId)
 
     /**
      * Avisa al servidor de un skip (endpoint existente PATCH history/{id}/skip). Si la

@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * De punta a punta: con el servidor "caído" (forzado), una canción nueva tiene que
- * sonar usando el audio sacado en el propio móvil.
+ * De punta a punta: una canción tiene que sonar con el audio sacado en el propio móvil
+ * (sin que la Pi intervenga).
  */
 class OnDeviceFallbackPlaybackTest {
 
@@ -27,7 +27,7 @@ class OnDeviceFallbackPlaybackTest {
 
     @Before
     fun connect() {
-        MusicService.forceOnDeviceResolve = true
+        MusicService.forceServerResolve = false
         val token = SessionToken(context, ComponentName(context, MusicService::class.java))
         val ref = AtomicReference<com.google.common.util.concurrent.ListenableFuture<MediaController>>()
         instr.runOnMainSync { ref.set(MediaController.Builder(context, token).buildAsync()) }
@@ -36,12 +36,12 @@ class OnDeviceFallbackPlaybackTest {
 
     @After
     fun release() {
-        MusicService.forceOnDeviceResolve = false
+        MusicService.forceServerResolve = false
         instr.runOnMainSync { controller.pause(); controller.release() }
     }
 
     @Test
-    fun conElServidorCaido_laCancionSuenaConElRespaldoDelMovil() {
+    fun laCancionSuenaConElAudioSacadoEnElMovil() {
         val item = MediaItem.Builder()
             .setMediaId("TVVNfrkkvKA")
             .setUri(MusicService.placeholderUri("TVVNfrkkvKA"))
@@ -76,12 +76,12 @@ class OnDeviceFallbackPlaybackTest {
             Thread.sleep(500)
         }
         val log = File(context.filesDir, "auto_diag.log").takeIf { it.exists() }?.readLines()
-            ?.filter { it.contains("Respaldo") || it.contains("Error") || it.contains("Salto") || it.contains("Sin URL") }
-            ?.takeLast(6).orEmpty()
+            ?.filter { it.contains("Móvil para") || it.contains("Respaldo") || it.contains("Error") || it.contains("Salto") || it.contains("Sin URL") }
+            ?.takeLast(8).orEmpty()
         val estado = "state=$state(1idle2buf3ready4end) playWhenReady=$pwr suppress=$suppression error=$error playing=$playing pos=$position log=$log"
         assertWithMessage(estado).that(error).isNull()
         assertWithMessage(estado).that(playing).isTrue()
         assertWithMessage(estado).that(position).isGreaterThan(1_500L)
-        assertWithMessage(estado).that(log.any { it.contains("Respaldo en el móvil para TVVNfrkkvKA: OK") }).isTrue()
+        assertWithMessage(estado).that(log.any { it.contains("Móvil para TVVNfrkkvKA: OK") }).isTrue()
     }
 }

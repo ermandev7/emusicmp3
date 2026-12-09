@@ -31,7 +31,8 @@ class MusicRepository @Inject constructor(
     }
 
     suspend fun prefetch(videoIds: List<String>) {
-        try { api.prefetch(videoIds.take(3)) } catch (_: Exception) {}
+        // Ya no se precalienta en la Pi: el audio se saca en el móvil, y las peticiones
+        // de la Pi a YouTube son lo que hacía que la bloquearan.
     }
 
     suspend fun getTrending(): List<Track> = withContext(Dispatchers.IO) {
